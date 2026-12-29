@@ -1,0 +1,464 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>航天基地 · URL生成器</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body {
+    height: 100%;
+    background: #050816;
+    color: #e2e8f0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+    overflow: hidden;
+    user-select: none;
+  }
+  /* 星空背景 */
+  #stars { position: fixed; inset: 0; z-index: 0; }
+  .shooting-star {
+    position: fixed;
+    width: 2px; height: 2px;
+    background: #22d3ee;
+    border-radius: 50%;
+    box-shadow: 0 0 6px #22d3ee;
+    z-index: 1;
+  }
+  .shooting-star::after {
+    content: '';
+    position: absolute;
+    top: 0; left: 0;
+    width: 80px; height: 1px;
+    background: linear-gradient(90deg, #22d3ee, transparent);
+    transform: rotate(-30deg);
+    transform-origin: left;
+  }
+
+  /* 主容器 */
+  .app {
+    position: relative;
+    z-index: 2;
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    padding: env(safe-area-inset-top) 20px env(safe-area-inset-bottom);
+  }
+
+  /* 顶部 */
+  .header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 18px 4px 12px;
+  }
+  .header h1 {
+    font-size: 18px;
+    font-weight: 700;
+    background: linear-gradient(135deg, #67e8f9, #8b5cf6);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+  }
+  .status-dot {
+    font-size: 11px;
+    color: #22d3ee;
+    font-family: monospace;
+    letter-spacing: 1px;
+  }
+  .status-dot::before {
+    content: '● ';
+    animation: blink 2s infinite;
+  }
+  @keyframes blink { 0%,100%{opacity:1} 50%{opacity:.3} }
+
+  /* 网址卡片 */
+  .card {
+    background: linear-gradient(145deg, rgba(13,19,48,.9), rgba(17,26,62,.9));
+    border: 2px solid #1e3a8a;
+    border-radius: 20px;
+    padding: 28px 20px;
+    margin: 16px 0;
+    text-align: center;
+    backdrop-filter: blur(10px);
+    transition: border-color .3s, box-shadow .3s;
+    position: relative;
+    overflow: hidden;
+  }
+  .card.flash { border-color: #22d3ee; box-shadow: 0 0 24px rgba(34,211,238,.3); }
+  .card.success { border-color: #22c55e; box-shadow: 0 0 24px rgba(34,197,94,.3); }
+  .card.checking { border-color: #f59e0b; box-shadow: 0 0 24px rgba(245,158,11,.3); }
+  .card-label {
+    font-size: 12px;
+    color: #94a3b8;
+    letter-spacing: 2px;
+    margin-bottom: 16px;
+  }
+  .url-display {
+    font-family: "SF Mono", "Consolas", monospace;
+    font-size: 24px;
+    font-weight: 700;
+    color: #67e8f9;
+    word-break: break-all;
+    line-height: 1.4;
+    min-height: 34px;
+    text-shadow: 0 0 12px rgba(103,232,249,.4);
+  }
+  .url-format {
+    font-size: 11px;
+    color: #64748b;
+    margin-top: 14px;
+  }
+
+  /* 按钮区 */
+  .btn-group {
+    display: flex;
+    gap: 12px;
+    margin: 8px 0 16px;
+  }
+  .btn {
+    flex: 1;
+    height: 56px;
+    border: none;
+    border-radius: 16px;
+    font-size: 16px;
+    font-weight: 700;
+    cursor: pointer;
+    transition: transform .1s, opacity .2s, filter .2s;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+  }
+  .btn:active { transform: scale(.96); }
+  .btn:disabled { opacity: .5; pointer-events: none; }
+  .btn-gen {
+    background: linear-gradient(135deg, #8b5cf6, #6d28d9);
+    color: #fff;
+  }
+  .btn-gen.stop {
+    background: linear-gradient(135deg, #dc2626, #991b1b);
+  }
+  .btn-open {
+    background: linear-gradient(135deg, #22d3ee, #0891b2);
+    color: #050816;
+  }
+
+  /* 状态栏 */
+  .status-bar {
+    font-size: 12px;
+    color: #94a3b8;
+    text-align: center;
+    padding: 8px 4px;
+    min-height: 32px;
+    line-height: 1.5;
+  }
+
+  /* 底部 */
+  .footer {
+    margin-top: auto;
+    text-align: center;
+    font-size: 10px;
+    color: #475569;
+    font-family: monospace;
+    letter-spacing: 1px;
+    padding: 10px 0;
+  }
+
+  /* 欢迎弹窗 */
+  .modal-overlay {
+    position: fixed;
+    inset: 0;
+    background: rgba(5,8,22,.85);
+    backdrop-filter: blur(8px);
+    z-index: 100;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 30px;
+    animation: fadeIn .3s;
+  }
+  .modal-overlay.hidden { display: none; }
+  @keyframes fadeIn { from{opacity:0} to{opacity:1} }
+  .modal {
+    background: linear-gradient(145deg, #0d1330, #111a3e);
+    border: 2px solid #1e3a8a;
+    border-radius: 24px;
+    padding: 36px 28px 28px;
+    text-align: center;
+    width: 100%;
+    max-width: 360px;
+    animation: popIn .4s cubic-bezier(.34,1.56,.64,1);
+  }
+  @keyframes popIn { from{transform:scale(.8);opacity:0} to{transform:scale(1);opacity:1} }
+  .modal-icon { font-size: 52px; margin-bottom: 12px; }
+  .modal h2 {
+    font-size: 22px;
+    color: #67e8f9;
+    margin-bottom: 6px;
+  }
+  .modal .sub {
+    font-size: 10px;
+    color: #64748b;
+    letter-spacing: 2px;
+    font-family: monospace;
+    margin-bottom: 18px;
+  }
+  .modal .divider {
+    width: 60px;
+    height: 2px;
+    background: #1e3a8a;
+    margin: 0 auto 18px;
+    border-radius: 2px;
+  }
+  .modal p {
+    font-size: 13px;
+    color: #94a3b8;
+    line-height: 1.7;
+    margin-bottom: 24px;
+  }
+  .modal-btn {
+    width: 100%;
+    height: 48px;
+    border: none;
+    border-radius: 14px;
+    background: linear-gradient(135deg, #22d3ee, #0891b2);
+    color: #050816;
+    font-size: 16px;
+    font-weight: 700;
+    cursor: pointer;
+  }
+  .modal-btn:active { transform: scale(.96); }
+</style>
+</head>
+<body>
+
+<canvas id="stars"></canvas>
+
+<div class="app">
+  <div class="header">
+    <h1>🛰️ 航天基地 URL生成器</h1>
+    <span class="status-dot">ONLINE</span>
+  </div>
+
+  <div class="card" id="card">
+    <div class="card-label">◆ 当前星际坐标 ◆</div>
+    <div class="url-display" id="urlDisplay">www.------.com</div>
+    <div class="url-format">格式：www. [三位数字] + [两个相同字母] .com</div>
+  </div>
+
+  <div class="btn-group">
+    <button class="btn btn-gen" id="btnGen">🔄 验证生成</button>
+    <button class="btn btn-open" id="btnOpen">🌐 进入网址</button>
+  </div>
+
+  <div class="status-bar" id="statusBar">准备就绪，点击「验证生成」自动筛选可访问网址</div>
+
+  <div class="footer">v1.0 MOBILE · SPACE STATION</div>
+</div>
+
+<!-- 欢迎弹窗 -->
+<div class="modal-overlay" id="welcomeModal">
+  <div class="modal">
+    <div class="modal-icon">🚀</div>
+    <h2>欢迎来到航天基地</h2>
+    <div class="sub">SPACE STATION · URL GENERATOR</div>
+    <div class="divider"></div>
+    <p>随机生成专属星际网址<br>开启你的宇宙探索之旅</p>
+    <button class="modal-btn" id="enterBtn">进 入 基 地</button>
+  </div>
+</div>
+
+<script>
+// ========== 星空背景 ==========
+const canvas = document.getElementById('stars');
+const ctx = canvas.getContext('2d');
+let stars = [];
+
+function resizeCanvas() {
+  canvas.width = window.innerWidth;
+  canvas.height = window.innerHeight;
+  initStars();
+}
+function initStars() {
+  stars = [];
+  const count = Math.floor(canvas.width * canvas.height / 4000);
+  for (let i = 0; i < count; i++) {
+    stars.push({
+      x: Math.random() * canvas.width,
+      y: Math.random() * canvas.height,
+      r: Math.random() * 1.2 + 0.3,
+      phase: Math.random() * Math.PI * 2,
+      speed: Math.random() * 0.04 + 0.02
+    });
+  }
+}
+function drawStars() {
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  const t = Date.now() / 1000;
+  for (const s of stars) {
+    const a = 0.35 + 0.65 * Math.abs(Math.sin(t * s.speed + s.phase));
+    const v = Math.floor(170 + 85 * a);
+    ctx.beginPath();
+    ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
+    ctx.fillStyle = `rgba(${v},${v},${Math.min(255,v+30)},${a})`;
+    ctx.fill();
+  }
+  requestAnimationFrame(drawStars);
+}
+window.addEventListener('resize', resizeCanvas);
+resizeCanvas();
+drawStars();
+
+// 流星
+function createShootingStar() {
+  const el = document.createElement('div');
+  el.className = 'shooting-star';
+  el.style.left = Math.random() * window.innerWidth + 'px';
+  el.style.top = Math.random() * (window.innerHeight / 2) + 'px';
+  document.body.appendChild(el);
+  const duration = 600 + Math.random() * 400;
+  el.animate([
+    { transform: 'translate(0,0)', opacity: 1 },
+    { transform: 'translate(120px,60px)', opacity: 0 }
+  ], { duration, easing: 'ease-out' }).onfinish = () => el.remove();
+}
+setInterval(() => { if (Math.random() < 0.3) createShootingStar(); }, 2000);
+
+// ========== 核心逻辑 ==========
+const urlDisplay = document.getElementById('urlDisplay');
+const statusBar = document.getElementById('statusBar');
+const card = document.getElementById('card');
+const btnGen = document.getElementById('btnGen');
+const btnOpen = document.getElementById('btnOpen');
+
+let currentUrl = '';
+let verifying = false;
+let stopFlag = false;
+let verifiedScheme = '';
+
+function makeUrl() {
+  const digits = String(Math.floor(Math.random() * 1000)).padStart(3, '0');
+  const letter = String.fromCharCode(97 + Math.floor(Math.random() * 26));
+  return `www.${digits}${letter}${letter}.com`;
+}
+
+function flashCard(type) {
+  card.className = 'card ' + type;
+  setTimeout(() => { card.className = 'card'; }, 300);
+}
+
+// 浏览器端验证：通过加载 favicon 判断域名是否存活
+function checkUrl(url, timeout = 3000) {
+  return new Promise((resolve) => {
+    const schemes = ['https://', 'http://'];
+    let idx = 0;
+    function tryNext() {
+      if (idx >= schemes.length) {
+        resolve({ ok: false, msg: '不可访问', scheme: '' });
+        return;
+      }
+      const scheme = schemes[idx++];
+      const img = new Image();
+      let done = false;
+      const timer = setTimeout(() => {
+        if (done) return;
+        done = true;
+        tryNext();
+      }, timeout);
+      img.onload = () => {
+        if (done) return;
+        done = true;
+        clearTimeout(timer);
+        resolve({ ok: true, msg: scheme.replace('://','').toUpperCase() + ' 存活', scheme });
+      };
+      img.onerror = () => {
+        if (done) return;
+        done = true;
+        clearTimeout(timer);
+        // favicon 加载失败也可能是域名存活但没有favicon，
+        // 用 no-cors fetch 再确认一次
+        fetch(scheme + url, { mode: 'no-cors', cache: 'no-store' })
+          .then(() => {
+            resolve({ ok: true, msg: scheme.replace('://','').toUpperCase() + ' 可连接', scheme });
+          })
+          .catch(() => tryNext());
+      };
+      img.src = scheme + url + '/favicon.ico?_=' + Date.now();
+    }
+    tryNext();
+  });
+}
+
+async function verifyLoop() {
+  const maxAttempts = 60;
+  for (let i = 1; i <= maxAttempts; i++) {
+    if (stopFlag) {
+      statusBar.textContent = '⏹ 已停止，当前保留：' + currentUrl;
+      endVerify();
+      return;
+    }
+    const url = makeUrl();
+    currentUrl = url;
+    urlDisplay.textContent = url;
+    statusBar.textContent = `🔍 正在验证第 ${i} 个：${url} ...`;
+    flashCard('checking');
+    const result = await checkUrl(url);
+    if (result.ok) {
+      verifiedScheme = result.scheme;
+      statusBar.textContent = `✅ 验证通过！第 ${i} 次尝试 (${result.msg}) → ${url}`;
+      flashCard('success');
+      endVerify();
+      return;
+    }
+  }
+  statusBar.textContent = '⚠ 已尝试 60 次未找到可访问网址，已保留最后一个';
+  endVerify();
+}
+
+function endVerify() {
+  verifying = false;
+  stopFlag = false;
+  btnGen.textContent = '🔄 验证生成';
+  btnGen.classList.remove('stop');
+  btnOpen.disabled = false;
+}
+
+btnGen.addEventListener('click', () => {
+  if (verifying) {
+    stopFlag = true;
+    return;
+  }
+  verifying = true;
+  stopFlag = false;
+  verifiedScheme = '';
+  btnGen.textContent = '⏹ 停止验证';
+  btnGen.classList.add('stop');
+  btnOpen.disabled = true;
+  verifyLoop();
+});
+
+btnOpen.addEventListener('click', () => {
+  if (verifying) {
+    statusBar.textContent = '⏳ 请先等待验证完成或停止验证';
+    return;
+  }
+  if (!currentUrl) return;
+  const scheme = verifiedScheme || 'https://';
+  statusBar.textContent = '🚀 正在跳转：' + scheme + currentUrl;
+  window.open(scheme + currentUrl, '_blank');
+});
+
+// 欢迎弹窗
+document.getElementById('enterBtn').addEventListener('click', () => {
+  document.getElementById('welcomeModal').classList.add('hidden');
+  // 进入后自动生成一个
+  currentUrl = makeUrl();
+  urlDisplay.textContent = currentUrl;
+  statusBar.textContent = '✓ 已生成：' + currentUrl;
+  flashCard('flash');
+});
+</script>
+</body>
+</html>
